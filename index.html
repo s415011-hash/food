@@ -398,9 +398,9 @@
     <form class="dialog-content" id="checkoutForm">
       <div class="dialog-heading"><div><h2>送到你手上</h2><p>填寫資料，訂單確認信會寄到你的 Email。</p></div><button class="dialog-close" type="button" data-close="checkoutDialog" aria-label="關閉">×</button></div>
       <div class="field"><label for="customerName">收件人姓名</label><input id="customerName" name="name" autocomplete="name" placeholder="怎麼稱呼你？" required></div>
-      <div class="field"><label for="customerEmail">訂購者 Email</label><input id="customerEmail" name="email" type="email" autocomplete="email" placeholder="you@example.com" required></div>
+      <div class="field"><label for="customerEmail">訂購者 Email</label><input id="customerEmail" name="email" type="text" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="you@example.com" required></div>
       <div class="field"><label for="customerPhone">聯絡電話</label><input id="customerPhone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="09xx-xxx-xxx" pattern="[0-9+()\- ]{8,16}" required></div>
-      <div class="field" id="addressField"><label for="customerAddress">外送地址</label><input id="customerAddress" name="address" autocomplete="street-address" placeholder="縣市、區域、街道與門牌號碼" required></div>
+      <div class="field" id="addressField"><label for="customerAddress">外送地址</label><input id="customerAddress" name="address" autocomplete="street-address" maxlength="1000" placeholder="街道門牌或方便辨識的地標都可以" required></div>
       <div class="checkout-total-box"><span id="checkoutServiceText">外送到府・付款方式待確認</span><strong id="checkoutTotal">NT$0</strong></div>
       <p class="form-error" id="checkoutError" role="alert" hidden></p>
       <button class="primary-button dialog-submit" id="checkoutSubmit" type="submit">確認送出訂單　→</button>
@@ -580,11 +580,18 @@
       const submitButton = document.getElementById('checkoutSubmit');
       const errorBox = document.getElementById('checkoutError');
       errorBox.hidden = true;
+      const customerEmail = document.getElementById('customerEmail').value.trim();
+      if (!/^[^\s@]+@[^\s@]+$/.test(customerEmail)) {
+        errorBox.textContent = 'Email 需包含一個 @ 符號，且不能有空白。';
+        errorBox.hidden = false;
+        document.getElementById('customerEmail').focus();
+        return;
+      }
       submitButton.disabled = true;
       const order = {
         customer: {
           name: document.getElementById('customerName').value.trim(),
-          email: document.getElementById('customerEmail').value.trim(),
+          email: customerEmail,
           phone: document.getElementById('customerPhone').value.trim(),
           address: document.getElementById('customerAddress').value.trim()
         },

@@ -88,10 +88,10 @@ function validateOrder(body) {
   const service = body.service;
 
   if (!name || name.length > 80) throw new Error("請填寫有效的姓名。");
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("請填寫有效的 Email。");
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(email)) throw new Error("Email 需包含一個 @ 符號，且不能有空白。");
   if (!/^[0-9()+\- ]{7,24}$/.test(phone)) throw new Error("請填寫有效的聯絡電話。");
   if (service !== "delivery" && service !== "pickup") throw new Error("請選擇外送或自取。");
-  if (service === "delivery" && (!address || address.length > 300)) throw new Error("外送訂單需要填寫地址。");
+  if (service === "delivery" && (!address || address.length > 1_000)) throw new Error("請填寫外送地址（最多 1000 字）。");
   if (!Array.isArray(body.items) || body.items.length < 1 || body.items.length > 40) throw new Error("購物車內容不正確。");
 
   const quantities = new Map();
