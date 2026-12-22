@@ -194,6 +194,7 @@
     .field input { width: 100%; height: 42px; padding: 0 12px; outline: 0; border: 1px solid #e6eae3; border-radius: 11px; color: var(--ink); background: #fcfcfa; font-size: 11px; }
     .field input:focus { border-color: #a5bba5; box-shadow: 0 0 0 3px #eef4ec; }
     .field input::placeholder { color: #b0b7b0; }
+    .form-error { margin: -2px 0 13px; color: #b94c3e; font-size: 10px; line-height: 1.7; }
     .checkout-total-box { display: flex; justify-content: space-between; margin: 17px 0; padding: 13px 14px; border-radius: 12px; background: #f4f7f0; color: #67786b; font-size: 10px; }
     .checkout-total-box strong { color: var(--green); font-size: 15px; }
     .dialog-submit { width: 100%; }
@@ -395,16 +396,18 @@
 
   <dialog id="checkoutDialog">
     <form class="dialog-content" id="checkoutForm">
-      <div class="dialog-heading"><div><h2>送到你手上</h2><p>填寫資料，讓我們好好準備這一餐。</p></div><button class="dialog-close" type="button" data-close="checkoutDialog" aria-label="關閉">×</button></div>
+      <div class="dialog-heading"><div><h2>送到你手上</h2><p>填寫資料，訂單確認信會寄到你的 Email。</p></div><button class="dialog-close" type="button" data-close="checkoutDialog" aria-label="關閉">×</button></div>
       <div class="field"><label for="customerName">收件人姓名</label><input id="customerName" name="name" autocomplete="name" placeholder="怎麼稱呼你？" required></div>
+      <div class="field"><label for="customerEmail">訂購者 Email</label><input id="customerEmail" name="email" type="email" autocomplete="email" placeholder="you@example.com" required></div>
       <div class="field"><label for="customerPhone">聯絡電話</label><input id="customerPhone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="09xx-xxx-xxx" pattern="[0-9+()\- ]{8,16}" required></div>
       <div class="field" id="addressField"><label for="customerAddress">外送地址</label><input id="customerAddress" name="address" autocomplete="street-address" placeholder="縣市、區域、街道與門牌號碼" required></div>
       <div class="checkout-total-box"><span id="checkoutServiceText">外送到府・付款方式待確認</span><strong id="checkoutTotal">NT$0</strong></div>
-      <button class="primary-button dialog-submit" type="submit">確認送出訂單　→</button>
+      <p class="form-error" id="checkoutError" role="alert" hidden></p>
+      <button class="primary-button dialog-submit" id="checkoutSubmit" type="submit">確認送出訂單　→</button>
     </form>
   </dialog>
   <dialog id="successDialog">
-    <div class="success-content"><div class="success-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h2>訂單送出囉！</h2><p>廚房已收到你的訂單，正在為你準備暖心好食。<br>稍後將以電話與你確認送餐時間。</p><div class="order-number">訂單編號　<strong id="orderNumber">HY-000000</strong></div><button class="primary-button dialog-submit" type="button" data-close="successDialog">好，期待開動</button></div>
+    <div class="success-content"><div class="success-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h2>訂單送出囉！</h2><p id="successMessage">訂單確認信已寄出，店家也已收到訂單副本。</p><div class="order-number">訂單編號　<strong id="orderNumber">HY-000000</strong></div><button class="primary-button dialog-submit" type="button" data-close="successDialog">好，期待開動</button></div>
   </dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"><span>✓</span><b id="toastMessage">已加入購物車</b></div>
 
@@ -572,11 +575,39 @@
     document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => document.getElementById(button.dataset.close).close()));
     document.getElementById('checkoutForm').addEventListener('submit', event => {
       event.preventDefault();
-      if (!event.currentTarget.reportValidity()) return;
-      const orderId = `HY-${String(Date.now()).slice(-6)}`;
-      document.getElementById('orderNumber').textContent = orderId;
-      checkoutDialog.close(); successDialog.showModal();
-      state.cart = {}; persistCart(); renderCart(); closeCart(); event.currentTarget.reset();
+      const form = event.currentTarget;
+      if (!form.reportValidity()) return;
+      const submitButton = document.getElementById('checkoutSubmit');
+      const errorBox = document.getElementById('checkoutError');
+      errorBox.hidden = true;
+      submitButton.disabled = true;
+      const order = {
+        customer: {
+          name: document.getElementById('customerName').value.trim(),
+          email: document.getElementById('customerEmail').value.trim(),
+          phone: document.getElementById('customerPhone').value.trim(),
+          address: document.getElementById('customerAddress').value.trim()
+        },
+        service: state.service,
+        items: products.filter(item => Number(state.cart[item.id]) > 0).map(item => ({ id: item.id, quantity: Number(state.cart[item.id]) }))
+      };
+      fetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(order) })
+        .then(async response => {
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result.error || '訂單通知寄送失敗，請稍後再試。');
+          return result;
+        })
+        .then(result => {
+          document.getElementById('orderNumber').textContent = result.orderId;
+          document.getElementById('successMessage').textContent = `確認信已寄至 ${order.customer.email}，店家也已收到訂單副本。`;
+          checkoutDialog.close(); successDialog.showModal();
+          state.cart = {}; persistCart(); renderCart(); closeCart(); form.reset();
+        })
+        .catch(error => {
+          errorBox.textContent = error.message || '目前無法送出訂單，請稍後重試。';
+          errorBox.hidden = false;
+        })
+        .finally(() => { if (checkoutDialog.open) submitButton.disabled = false; });
     });
     document.getElementById('memberButton').addEventListener('click', () => showToast('會員功能即將推出，敬請期待！'));
     document.addEventListener('keydown', event => { if (event.key === 'Escape') closeCart(); });
